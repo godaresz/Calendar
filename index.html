@@ -38,6 +38,14 @@ button.g{background:#1E3A8A;color:#fff;border:0;border-radius:999px;padding:8px 
 .cell.out{background:#f8fafc;border-style:dashed}
 .cell.sat{box-shadow:inset 0 0 0 1.5px var(--violet)}
 .cell.mine{background:#ecfdf5;border-color:#34d399}
+.cell.today{outline:3px solid #F97316;outline-offset:-1px;position:relative;z-index:1}
+.cell.today .dnum{background:#F97316;color:#fff;border-radius:3px;padding:0 3px}
+.cell.today .dnum::after{content:' วันนี้';font-size:.85em}
+.todaybox{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#FFF7ED;border:2px solid #F97316;border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:13px}
+.todaybox .tt{font-weight:800;color:#C2410C;margin-right:4px}
+.todaybox .sl{display:inline-flex;align-items:center;gap:6px;color:#fff;border-radius:6px;padding:4px 10px;font-weight:700}
+.todaybox .sl i{font-style:normal;background:rgba(255,255,255,.9);color:#1e293b;border-radius:3px;padding:0 4px;font-size:11px}
+.todaybox .mut{color:#64748b}
 .dnum{font-weight:800;color:#475569;font-size:6.5pt;line-height:1.1}
 .cell.hol .dnum{color:var(--red)}
 .cell.sun .dnum,.cell.out .dnum{color:#cbd5e1}
@@ -51,6 +59,8 @@ button.g{background:#1E3A8A;color:#fff;border:0;border-radius:999px;padding:8px 
   .months{grid-template-columns:repeat(2,1fr);gap:12px}
 }
 @media screen and (max-width:640px){
+  .cell.today .dnum::after{content:''}
+  .todaybox{font-size:12px}
   .wrap{padding:10px}
   .months{grid-template-columns:1fr}
   .shead{flex-direction:column;align-items:flex-start;gap:4px}
@@ -85,6 +95,10 @@ button.g{background:#1E3A8A;color:#fff;border:0;border-radius:999px;padding:8px 
   .tag i{font-size:4.5pt}
   .mon div[style]{font-size:6.2pt!important;line-height:1.55!important}
   .foot{margin-top:3px;padding-top:2px}
+  .todaybox{display:none}
+  .cell.today{outline:0}
+  .cell.today .dnum{background:none;color:#475569;padding:0}
+  .cell.today .dnum::after{content:''}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style></head><body>
@@ -103,6 +117,29 @@ const byDate={}; DATA.days.forEach(r=>byDate[r.d]=r.slots);
 const months=[[2026,10],[2026,11],[2027,0],[2027,1],[2027,2]];
 const pad=n=>String(n).padStart(2,'0');
 let sel=null;
+const _n=new Date(), TODAY=_n.getFullYear()+'-'+pad(_n.getMonth()+1)+'-'+pad(_n.getDate());
+const TH_DOW=["อาทิตย์","จันทร์","อังคาร","พุธ","พฤหัสบดี","ศุกร์","เสาร์"];
+let scrolled=false;
+function fmtD(k){const [y,m,d]=k.split('-').map(Number);const dt=new Date(y,m-1,d);return TH_DOW[dt.getDay()]+' '+d+' '+TH_M[m-1]+' '+y;}
+function slotChip(x,n){return '<span class="sl" style="background:'+COL[n]+'"><i>WH'+x[1]+' กะ '+x[0]+'</i>'+n+'</span>';}
+function todayBox(){
+  let h='<div class="todaybox"><span class="tt">📅 วันนี้ '+fmtD(TODAY)+'</span>';
+  const s=byDate[TODAY];
+  if(sel){
+    const ks=s?SLOTS.filter(x=>s[x]===sel):[];
+    if(ks.length) h+='<b style="color:#047857">✅ วันนี้มีเวร</b> '+ks.map(x=>slotChip(x,sel)).join(' ');
+    else{
+      const nx=DATA.days.find(r=>r.d>TODAY&&SLOTS.some(x=>r.slots[x]===sel));
+      h+='<span class="mut">วันนี้ไม่มีเวร</span>'+(nx?' • เวรถัดไป: <b>'+fmtD(nx.d)+'</b> '+SLOTS.filter(x=>nx.slots[x]===sel).map(x=>slotChip(x,sel)).join(' '):'');
+    }
+  } else if(s){
+    h+=SLOTS.map(x=>slotChip(x,s[x])).join(' ');
+  } else {
+    const nx=DATA.days.find(r=>r.d>TODAY);
+    h+='<span class="mut">วันนี้ไม่มีเวรตรวจ</span>'+(nx?' • วันตรวจถัดไป: <b>'+fmtD(nx.d)+'</b> '+SLOTS.map(x=>slotChip(x,nx.slots[x])).join(' '):'');
+  }
+  return h+'</div>';
+}
 
 function bar(){
   let h='<button class="nbtn all'+(sel?'':' on')+'" data-n=""><span class="dot"></span>ทั้งหมด</button>';
@@ -138,7 +175,7 @@ function render(){
       h+='<span class="p" style="background:'+x.color+dim+'">'+x.name+(x.was?' ⇄':'')+' · '+(x.wh==='C'?'ทั้ง 2':'WH'+x.wh)+' · '+x.count+'</span>';
     });
   });
-  h+='</div><div class="months">';
+  h+='</div>'+todayBox()+'<div class="months">';
 
   months.forEach(([y,m])=>{
     h+='<div class="mon"><h3>'+TH_M[m]+' '+y+'</h3><div class="cal">';
@@ -148,7 +185,7 @@ function render(){
     for(let i=0;i<first;i++) h+='<div class="cell blank"></div>';
     for(let d=1;d<=nd;d++){
       const k=y+'-'+pad(m+1)+'-'+pad(d), dt=new Date(y,m,d), s=byDate[k];
-      let cls='cell', body='<span class="dnum">'+d+'</span>';
+      let cls='cell'+(k===TODAY?' today':''), body='<span class="dnum">'+d+'</span>';
       if(s){
         const ks = sel ? SLOTS.filter(x=>s[x]===sel) : SLOTS;
         if(sel && ks.length) cls+=' mine';
@@ -178,6 +215,8 @@ function render(){
   h+='</div><div class="foot"><span>จัดทำ 10 พ.ย. 2026</span><span>ปฏิทินวันหยุดอ้างอิง IMCT &amp; LINEX เม.ย. 2026 – มี.ค. 2027</span></div>';
 
   document.getElementById('sheet').innerHTML=h;
+  if(!scrolled){scrolled=true;const t=document.querySelector('.cell.today');
+    if(t){const r=t.getBoundingClientRect();if(r.bottom>innerHeight) t.scrollIntoView({block:'center'});}}
 }
 bar(); render();
 </script></body></html>
